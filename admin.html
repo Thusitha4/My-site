@@ -22,7 +22,7 @@
 <input id="pw" type="text" placeholder="strong password එකක්">
 
 <label>Albums සහ photos</label>
-<textarea id="list" style="min-height:220px" placeholder="# Birthday&#10;k7x9m2qa.jpg = Cake&#10;p3d8w1zt.jpg&#10;&#10;# Trip&#10;h5r2n6yb.jpg = Beach"></textarea>
+<textarea id="list" style="min-height:260px" placeholder="# Birthday&#10;## Cake cutting&#10;k7x9m2qa.jpg = Cake&#10;## Friends&#10;p3d8w1zt.jpg&#10;&#10;# Trip&#10;h5r2n6yb.jpg = Beach"></textarea>
 <p style="font-size:.9rem"><code># Album නම</code> කියලා line එකක් ලියලා, ඊට යටින් ඒ album එකේ photos ලියන්න (එක line එකකට එක photo එකක්).<br>
 Photo line format: <code>file නම = පෙන්නන නම</code>. "= නම" දාන්න ඕන නැහැ, එතකොට Photo 1, Photo 2... වගේ පෙන්නනවා.<br>
 <b>හැම වෙලාවෙම albums සහ photos ඔක්කොම මෙතන ලියන්න</b> (data.js එක හැම පාරම අලුතින් හැදෙන නිසා).</p>
@@ -54,20 +54,29 @@ Photo line format: <code>file නම = පෙන්නන නම</code>. "= න�
         if (!window.crypto || !crypto.subtle) { msg.textContent = "Chrome එකෙන් https link එකකින් open කරන්න."; return; }
         if (pw.length < 6) { msg.textContent = "Password එක අකුරු 6කට වඩා දිග කරන්න."; return; }
         if (!lines.length) { msg.textContent = "Photo නම් එකක්වත් දාන්න."; return; }
-        var albums = [], cur = null;
+        var root = [], stack = [];
+        function newNode(n) { return { n: n, p: [], c: [] }; }
         lines.forEach(function (line) {
-            if (line.charAt(0) === "#") {
-                cur = { n: line.replace(/^#+\s*/, "").trim() || "Album", p: [] };
-                albums.push(cur);
+            var h = line.match(/^(#+)\s*(.*)$/);
+            if (h) {
+                var level = Math.min(h[1].length, stack.length + 1);
+                stack.length = level - 1;
+                var node = newNode(h[2].trim() || "Album");
+                (stack.length ? stack[stack.length - 1].c : root).push(node);
+                stack.push(node);
                 return;
             }
-            if (!cur) { cur = { n: "Photos", p: [] }; albums.push(cur); }
+            if (!stack.length) { var d = newNode("Photos"); root.push(d); stack.push(d); }
+            var cur = stack[stack.length - 1];
             var parts = line.split("=");
-            var f = parts[0].trim();
             var label = parts.slice(1).join("=").trim();
-            cur.p.push({ f: f, n: label || "Photo " + (cur.p.length + 1) });
+            cur.p.push({ f: parts[0].trim(), n: label || "Photo " + (cur.p.length + 1) });
         });
-        albums = albums.filter(function (a) { return a.p.length; });
+        function prune(list) {
+            return list.map(function (n) { n.c = prune(n.c); return n; })
+                       .filter(function (n) { return n.p.length || n.c.length; });
+        }
+        var albums = prune(root);
         if (!albums.length) { msg.textContent = "Photo නම් එකක්වත් දාන්න."; return; }
         var list = { albums: albums };
         var data = await encryptList(pw, list);

@@ -85,26 +85,19 @@
     </div>
 </div>
 
-<!-- PAGE 3: Albums -->
-<div id="albums-page" class="page">
-    <button id="albums-back" class="btn back-btn">← Back</button>
-    <h1 class="animated-title gallery-title">Albums 📁</h1>
-    <p class="animated-text">බලන්න ඕන album එක තෝරන්න</p>
+<!-- PAGE 3: Folders + photos -->
+<div id="browse-page" class="page">
+    <button id="browse-back" class="btn back-btn">← Back</button>
+    <h1 id="browse-title" class="animated-title gallery-title">Albums 📁</h1>
+    <p id="browse-sub" class="animated-text"></p>
     <div id="albums" class="albums"></div>
-</div>
-
-<!-- PAGE 4: Photo gallery -->
-<div id="gallery-page" class="page">
-    <button id="gallery-back" class="btn back-btn">← Back</button>
-    <h1 id="album-title" class="animated-title gallery-title">My Photos 📸</h1>
-    <p class="animated-text">ඔයාට කැමති photo එක Download කරගන්න</p>
     <div id="gallery" class="gallery"></div>
 </div>
 
 <script src="data.js"></script>
 <script>
     function showPage(id) {
-        ["home", "gate-page", "albums-page", "gallery-page"].forEach(function (p) {
+        ["home", "gate-page", "browse-page"].forEach(function (p) {
             document.getElementById(p).classList.toggle("active", p === id);
         });
         window.scrollTo(0, 0);
@@ -153,38 +146,45 @@
     var errBox = document.getElementById("gate-error");
     function showError(msg) { errBox.textContent = msg; errBox.style.display = "block"; }
 
-    var albums = [];
-    var singleAlbum = false;
+    var stack = [];   // දැන් ඉන්න folder එකට යන මාර්ගය
 
     function normalize(data) {
-        if (Array.isArray(data)) { return [{ n: "All Photos", p: data }]; }   // පරණ format එක
-        return data.albums || [];
+        var list = Array.isArray(data) ? [{ n: "All Photos", p: data }] : (data.albums || []);   // පරණ format එකත් වැඩ කරනවා
+        return { n: "Albums", root: true, p: [], c: list };
     }
 
-    function showAlbums() {
+    function countPhotos(node) {
+        var n = (node.p || []).length;
+        (node.c || []).forEach(function (ch) { n += countPhotos(ch); });
+        return n;
+    }
+
+    function render() {
+        var node = stack[stack.length - 1];
+        var folders = node.c || [], photos = node.p || [];
+        document.getElementById("browse-title").textContent = node.root ? "Albums 📁" : "📁 " + node.n;
+        document.getElementById("browse-sub").textContent = photos.length
+            ? "ඔයාට කැමති photo එක Download කරගන්න"
+            : "බලන්න ඕන album එක තෝරන්න";
+
         var box = document.getElementById("albums");
         box.innerHTML = "";
-        albums.forEach(function (a, i) {
+        folders.forEach(function (f) {
             var b = document.createElement("button");
             b.className = "album-card";
             var icon = document.createElement("span"); icon.className = "icon"; icon.textContent = "📁";
-            var name = document.createElement("span"); name.className = "name"; name.textContent = a.n;
-            var count = document.createElement("span"); count.className = "count"; count.textContent = a.p.length + " photos";
+            var name = document.createElement("span"); name.className = "name"; name.textContent = f.n;
+            var count = document.createElement("span"); count.className = "count"; count.textContent = countPhotos(f) + " photos";
             b.appendChild(icon); b.appendChild(name); b.appendChild(count);
-            b.addEventListener("click", function () { openAlbum(i); });
+            b.addEventListener("click", function () { stack.push(f); render(); });
             box.appendChild(b);
         });
-        showPage("albums-page");
-    }
-
-    function openAlbum(i) {
-        document.getElementById("album-title").textContent = "📁 " + albums[i].n;
-        buildGallery(albums[i].p);
-        showPage("gallery-page");
+        buildGallery(photos);
+        showPage("browse-page");
     }
 
     function goHome() {
-        albums = [];
+        stack = [];
         document.getElementById("gallery").innerHTML = "";
         document.getElementById("albums").innerHTML = "";
         showPage("home");
@@ -196,11 +196,11 @@
         if (!window.crypto || !crypto.subtle) { showError("මේ browser එකේ password check කරන්න බැහැ. Chrome එකෙන් https link එකක් open කරන්න."); return; }
         if (!window.GALLERY_DATA) { showError("data.js file එක හොයාගන්න බැහැ."); return; }
         try {
-            var data = await decryptList(document.getElementById("pw").value);
-            albums = normalize(data);
+            var root = normalize(await decryptList(document.getElementById("pw").value));
             document.getElementById("pw").value = "";
-            singleAlbum = albums.length === 1;
-            if (singleAlbum) { openAlbum(0); } else { showAlbums(); }
+            // folder එකක් විතරක් නම් කෙලින්ම ඒක open කරනවා
+            stack = (root.c.length === 1 && !root.p.length) ? [root.c[0]] : [root];
+            render();
         } catch (err) {
             showError("Password එක වැරදියි ❌");
         }
@@ -208,9 +208,8 @@
 
     document.getElementById("go-btn").addEventListener("click", function () { showPage("gate-page"); });
     document.getElementById("gate-back").addEventListener("click", goHome);
-    document.getElementById("albums-back").addEventListener("click", goHome);
-    document.getElementById("gallery-back").addEventListener("click", function () {
-        if (singleAlbum) { goHome(); } else { document.getElementById("gallery").innerHTML = ""; showAlbums(); }
+    document.getElementById("browse-back").addEventListener("click", function () {
+        if (stack.length > 1) { stack.pop(); render(); } else { goHome(); }
     });
 
     // WhatsApp (0788578366)
