@@ -38,6 +38,12 @@
     .photo-card img { width: 100%; height: 180px; object-fit: cover; border-radius: 8px; background: rgba(0,0,0,.2); }
     .download-btn { background: #007bff; font-size: 1rem; padding: 10px 16px; margin: 10px 0 0; }
 
+    .albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 15px; max-width: 700px; margin: 25px auto; }
+    .album-card { background: rgba(255,255,255,.2); border: none; border-radius: 12px; padding: 25px 10px; color: white; font-family: inherit; cursor: pointer; transition: transform .2s; }
+    .album-card:hover { transform: scale(1.05); }
+    .album-card .icon { font-size: 3rem; display: block; }
+    .album-card .name { font-size: 1.2rem; font-weight: bold; display: block; margin-top: 8px; word-break: break-word; }
+    .album-card .count { font-size: .9rem; opacity: .85; display: block; margin-top: 4px; }
     .gate { max-width: 340px; margin: 22vh auto 0; background: rgba(0,0,0,.3); padding: 25px; border-radius: 12px; }
     .gate input { width: 100%; padding: 14px; font-size: 1.1rem; border: none; border-radius: 6px; text-align: center; margin: 10px 0; }
     .gate .btn { margin: 5px 0; width: 100%; }
@@ -67,7 +73,7 @@
 
 <!-- PAGE 2: Password -->
 <div id="gate-page" class="page">
-    <button class="btn back-btn" data-back>← Back</button>
+    <button id="gate-back" class="btn back-btn">← Back</button>
     <div class="gate">
         <h2 style="margin-top:0">🔒 Password</h2>
         <p>Photos බලන්න password එක දාන්න</p>
@@ -79,10 +85,18 @@
     </div>
 </div>
 
-<!-- PAGE 3: Photo gallery -->
+<!-- PAGE 3: Albums -->
+<div id="albums-page" class="page">
+    <button id="albums-back" class="btn back-btn">← Back</button>
+    <h1 class="animated-title gallery-title">Albums 📁</h1>
+    <p class="animated-text">බලන්න ඕන album එක තෝරන්න</p>
+    <div id="albums" class="albums"></div>
+</div>
+
+<!-- PAGE 4: Photo gallery -->
 <div id="gallery-page" class="page">
-    <button class="btn back-btn" data-back>← Back</button>
-    <h1 class="animated-title gallery-title">My Photos 📸</h1>
+    <button id="gallery-back" class="btn back-btn">← Back</button>
+    <h1 id="album-title" class="animated-title gallery-title">My Photos 📸</h1>
     <p class="animated-text">ඔයාට කැමති photo එක Download කරගන්න</p>
     <div id="gallery" class="gallery"></div>
 </div>
@@ -90,7 +104,7 @@
 <script src="data.js"></script>
 <script>
     function showPage(id) {
-        ["home", "gate-page", "gallery-page"].forEach(function (p) {
+        ["home", "gate-page", "albums-page", "gallery-page"].forEach(function (p) {
             document.getElementById(p).classList.toggle("active", p === id);
         });
         window.scrollTo(0, 0);
@@ -121,6 +135,8 @@
             var img = document.createElement("img");
             img.src = url;
             img.alt = p.n;
+            img.loading = "lazy";
+            img.decoding = "async";
 
             var link = document.createElement("a");
             link.href = url;
@@ -137,27 +153,64 @@
     var errBox = document.getElementById("gate-error");
     function showError(msg) { errBox.textContent = msg; errBox.style.display = "block"; }
 
+    var albums = [];
+    var singleAlbum = false;
+
+    function normalize(data) {
+        if (Array.isArray(data)) { return [{ n: "All Photos", p: data }]; }   // පරණ format එක
+        return data.albums || [];
+    }
+
+    function showAlbums() {
+        var box = document.getElementById("albums");
+        box.innerHTML = "";
+        albums.forEach(function (a, i) {
+            var b = document.createElement("button");
+            b.className = "album-card";
+            var icon = document.createElement("span"); icon.className = "icon"; icon.textContent = "📁";
+            var name = document.createElement("span"); name.className = "name"; name.textContent = a.n;
+            var count = document.createElement("span"); count.className = "count"; count.textContent = a.p.length + " photos";
+            b.appendChild(icon); b.appendChild(name); b.appendChild(count);
+            b.addEventListener("click", function () { openAlbum(i); });
+            box.appendChild(b);
+        });
+        showPage("albums-page");
+    }
+
+    function openAlbum(i) {
+        document.getElementById("album-title").textContent = "📁 " + albums[i].n;
+        buildGallery(albums[i].p);
+        showPage("gallery-page");
+    }
+
+    function goHome() {
+        albums = [];
+        document.getElementById("gallery").innerHTML = "";
+        document.getElementById("albums").innerHTML = "";
+        showPage("home");
+    }
+
     document.getElementById("gate-form").addEventListener("submit", async function (e) {
         e.preventDefault();
         errBox.style.display = "none";
         if (!window.crypto || !crypto.subtle) { showError("මේ browser එකේ password check කරන්න බැහැ. Chrome එකෙන් https link එකක් open කරන්න."); return; }
         if (!window.GALLERY_DATA) { showError("data.js file එක හොයාගන්න බැහැ."); return; }
         try {
-            var list = await decryptList(document.getElementById("pw").value);
-            buildGallery(list);
+            var data = await decryptList(document.getElementById("pw").value);
+            albums = normalize(data);
             document.getElementById("pw").value = "";
-            showPage("gallery-page");
+            singleAlbum = albums.length === 1;
+            if (singleAlbum) { openAlbum(0); } else { showAlbums(); }
         } catch (err) {
             showError("Password එක වැරදියි ❌");
         }
     });
 
     document.getElementById("go-btn").addEventListener("click", function () { showPage("gate-page"); });
-    Array.prototype.forEach.call(document.querySelectorAll("[data-back]"), function (b) {
-        b.addEventListener("click", function () {
-            document.getElementById("gallery").innerHTML = "";
-            showPage("home");
-        });
+    document.getElementById("gate-back").addEventListener("click", goHome);
+    document.getElementById("albums-back").addEventListener("click", goHome);
+    document.getElementById("gallery-back").addEventListener("click", function () {
+        if (singleAlbum) { goHome(); } else { document.getElementById("gallery").innerHTML = ""; showAlbums(); }
     });
 
     // WhatsApp (0788578366)

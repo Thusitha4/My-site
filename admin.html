@@ -21,9 +21,11 @@
 <label>Password (යාලුවන්ට දෙන්න ඕන එක)</label>
 <input id="pw" type="text" placeholder="strong password එකක්">
 
-<label>Photo files (එක line එකකට එක photo එකක්)</label>
-<textarea id="list" placeholder="k7x9m2qa.jpg = Beach trip&#10;p3d8w1zt.jpg = Birthday&#10;h5r2n6yb.jpg"></textarea>
-<p style="font-size:.9rem">Format: <code>file නම = පෙන්නන නම</code>. "= නම" දාන්න ඕන නැහැ, එතකොට Photo 1, Photo 2... වගේ පෙන්නනවා.</p>
+<label>Albums සහ photos</label>
+<textarea id="list" style="min-height:220px" placeholder="# Birthday&#10;k7x9m2qa.jpg = Cake&#10;p3d8w1zt.jpg&#10;&#10;# Trip&#10;h5r2n6yb.jpg = Beach"></textarea>
+<p style="font-size:.9rem"><code># Album නම</code> කියලා line එකක් ලියලා, ඊට යටින් ඒ album එකේ photos ලියන්න (එක line එකකට එක photo එකක්).<br>
+Photo line format: <code>file නම = පෙන්නන නම</code>. "= නම" දාන්න ඕන නැහැ, එතකොට Photo 1, Photo 2... වගේ පෙන්නනවා.<br>
+<b>හැම වෙලාවෙම albums සහ photos ඔක්කොම මෙතන ලියන්න</b> (data.js එක හැම පාරම අලුතින් හැදෙන නිසා).</p>
 
 <button id="gen">Create data.js</button>
 <button id="dl" style="display:none;background:#25a244">⬇ Download data.js</button>
@@ -52,12 +54,22 @@
         if (!window.crypto || !crypto.subtle) { msg.textContent = "Chrome එකෙන් https link එකකින් open කරන්න."; return; }
         if (pw.length < 6) { msg.textContent = "Password එක අකුරු 6කට වඩා දිග කරන්න."; return; }
         if (!lines.length) { msg.textContent = "Photo නම් එකක්වත් දාන්න."; return; }
-        var list = lines.map(function (line, i) {
+        var albums = [], cur = null;
+        lines.forEach(function (line) {
+            if (line.charAt(0) === "#") {
+                cur = { n: line.replace(/^#+\s*/, "").trim() || "Album", p: [] };
+                albums.push(cur);
+                return;
+            }
+            if (!cur) { cur = { n: "Photos", p: [] }; albums.push(cur); }
             var parts = line.split("=");
             var f = parts[0].trim();
-            var n = parts.length > 1 && parts.slice(1).join("=").trim() ? parts.slice(1).join("=").trim() : "Photo " + (i + 1);
-            return { f: f, n: n };
+            var label = parts.slice(1).join("=").trim();
+            cur.p.push({ f: f, n: label || "Photo " + (cur.p.length + 1) });
         });
+        albums = albums.filter(function (a) { return a.p.length; });
+        if (!albums.length) { msg.textContent = "Photo නම් එකක්වත් දාන්න."; return; }
+        var list = { albums: albums };
         var data = await encryptList(pw, list);
         current = "window.GALLERY_DATA = " + JSON.stringify(data) + ";\n";
         var out = document.getElementById("out");
