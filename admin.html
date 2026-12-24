@@ -21,10 +21,14 @@
 <label>Password (යාලුවන්ට දෙන්න ඕන එක)</label>
 <input id="pw" type="text" placeholder="strong password එකක්">
 
+<label>Photos තියෙන තැන (R2 public link එක. GitHub එකේම තියෙනවා නම් හිස්ව තියන්න)</label>
+<input id="base" type="text" placeholder="https://pub-xxxxxxxx.r2.dev">
+
 <label>Albums සහ photos</label>
 <textarea id="list" style="min-height:260px" placeholder="# Birthday&#10;## Cake cutting&#10;k7x9m2qa.jpg = Cake&#10;## Friends&#10;p3d8w1zt.jpg&#10;&#10;# Trip&#10;h5r2n6yb.jpg = Beach"></textarea>
 <p style="font-size:.9rem"><code># Album නම</code> කියලා line එකක් ලියලා, ඊට යටින් ඒ album එකේ photos ලියන්න (එක line එකකට එක photo එකක්).<br>
 Photo line format: <code>file නම = පෙන්නන නම</code>. "= නම" දාන්න ඕන නැහැ, එතකොට Photo 1, Photo 2... වගේ පෙන්නනවා.<br>
+Photos ගොඩක් එකම විදිහට නම් කරලා තියෙනවා නම් පරාසයක් දාන්න පුළුවන්: <code>photo ({1-120}).jpg</code> කියලා ලිව්වොත් photo (1).jpg ඉඳන් photo (120).jpg දක්වා ඔක්කොම එකතු වෙනවා.<br>
 <b>හැම වෙලාවෙම albums සහ photos ඔක්කොම මෙතන ලියන්න</b> (data.js එක හැම පාරම අලුතින් හැදෙන නිසා).</p>
 
 <button id="gen">Create data.js</button>
@@ -69,8 +73,17 @@ Photo line format: <code>file නම = පෙන්නන නම</code>. "= න�
             if (!stack.length) { var d = newNode("Photos"); root.push(d); stack.push(d); }
             var cur = stack[stack.length - 1];
             var parts = line.split("=");
+            var fname = parts[0].trim();
             var label = parts.slice(1).join("=").trim();
-            cur.p.push({ f: parts[0].trim(), n: label || "Photo " + (cur.p.length + 1) });
+            var range = fname.match(/\{(\d+)-(\d+)\}/);
+            if (range) {
+                // photo ({1-120}).jpg  ->  photo (1).jpg ... photo (120).jpg
+                for (var k = parseInt(range[1], 10); k <= parseInt(range[2], 10); k++) {
+                    cur.p.push({ f: fname.replace(range[0], k), n: (label ? label + " " : "Photo ") + k });
+                }
+            } else {
+                cur.p.push({ f: fname, n: label || "Photo " + (cur.p.length + 1) });
+            }
         });
         function prune(list) {
             return list.map(function (n) { n.c = prune(n.c); return n; })
@@ -78,7 +91,11 @@ Photo line format: <code>file නම = පෙන්නන නම</code>. "= න�
         }
         var albums = prune(root);
         if (!albums.length) { msg.textContent = "Photo නම් එකක්වත් දාන්න."; return; }
+        var base = document.getElementById("base").value.trim();
+        if (base && !/^https:\/\//.test(base)) { msg.textContent = "Link එක https:// වලින් පටන් ගන්න ඕන."; return; }
+        if (base && base.slice(-1) !== "/") { base += "/"; }
         var list = { albums: albums };
+        if (base) { list.base = base; }
         var data = await encryptList(pw, list);
         current = "window.GALLERY_DATA = " + JSON.stringify(data) + ";\n";
         var out = document.getElementById("out");

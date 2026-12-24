@@ -115,27 +115,64 @@
         return JSON.parse(new TextDecoder().decode(pt));
     }
 
+    var photoBase = "";   // photos R2 වගේ වෙන තැනක තියෙනවා නම් ඒකේ link එක (data.js ඇතුළේ encrypt වෙලා)
+
+    function saveFile(url, filename) {
+        fetch(url).then(function (r) { if (!r.ok) { throw new Error("bad"); } return r.blob(); })
+            .then(function (blob) {
+                var a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = filename;
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+            })
+            .catch(function () { window.open(url, "_blank"); });   // බැරි වුණොත් photo එක open කරනවා
+    }
+
     function buildGallery(list) {
         var gallery = document.getElementById("gallery");
         gallery.innerHTML = "";
         list.forEach(function (p) {
             var ext = p.f.lastIndexOf(".") >= 0 ? p.f.slice(p.f.lastIndexOf(".")) : "";
-            var url = encodeURIComponent(p.f);
+            var file = p.f;
+            var url = photoBase + encodeURIComponent(file);
+            var filename = p.n + ext;
 
             var card = document.createElement("div");
             card.className = "photo-card";
 
             var img = document.createElement("img");
-            img.src = url;
             img.alt = p.n;
             img.loading = "lazy";
             img.decoding = "async";
 
             var link = document.createElement("a");
-            link.href = url;
-            link.setAttribute("download", p.n + ext);
+            link.setAttribute("download", filename);
             link.className = "btn download-btn";
             link.textContent = "⬇ Download";
+
+            function apply() {
+                url = photoBase + encodeURIComponent(file);
+                img.src = url;
+                link.href = url;
+            }
+            // .jpg / .JPG අකුරු වෙනස් නම් එක පාරක් අනික් විදිහට try කරනවා
+            var triedCase = false;
+            img.addEventListener("error", function () {
+                if (triedCase) { return; }
+                triedCase = true;
+                var m = file.match(/\.([A-Za-z0-9]+)$/);
+                if (!m) { return; }
+                var alt = m[1] === m[1].toLowerCase() ? m[1].toUpperCase() : m[1].toLowerCase();
+                file = file.slice(0, -m[1].length) + alt;
+                filename = p.n + "." + alt;
+                link.setAttribute("download", filename);
+                apply();
+            });
+            apply();
+            if (photoBase) {
+                link.addEventListener("click", function (e) { e.preventDefault(); saveFile(url, filename); });
+            }
 
             card.appendChild(img);
             card.appendChild(link);
@@ -149,6 +186,7 @@
     var stack = [];   // දැන් ඉන්න folder එකට යන මාර්ගය
 
     function normalize(data) {
+        photoBase = (!Array.isArray(data) && data.base) ? data.base : "";
         var list = Array.isArray(data) ? [{ n: "All Photos", p: data }] : (data.albums || []);   // පරණ format එකත් වැඩ කරනවා
         return { n: "Albums", root: true, p: [], c: list };
     }
